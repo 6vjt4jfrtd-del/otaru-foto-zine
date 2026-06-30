@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Otaru Flashback</title>
+  <style>
+    :root {
+      --page-ratio: 1.4148;
+      --page-w: min(42vw, 520px, calc((100vh - 126px) / var(--page-ratio)));
+      --page-h: calc(var(--page-w) * var(--page-ratio));
+      --desk: #eee8dc;
+      --ink: #201c17;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      min-height: 100%;
+      overflow: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 8%, rgba(255, 255, 255, .62), transparent 34%),
+        radial-gradient(circle at 78% 88%, rgba(198, 184, 158, .35), transparent 35%),
+        linear-gradient(135deg, rgba(255,255,255,.38), rgba(214,203,184,.42)),
+        var(--desk);
+      font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Times New Roman", serif;
+      letter-spacing: 0;
+      user-select: none;
+    }
+
+    body::before {
+      position: fixed;
+      inset: 0;
+      content: "";
+      pointer-events: none;
+      opacity: .4;
+      background-image:
+        linear-gradient(90deg, rgba(88, 70, 48, .035) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(88, 70, 48, .026) 1px, transparent 1px);
+      background-size: 7px 7px, 9px 9px;
+      mix-blend-mode: multiply;
+    }
+
+    .stage {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100vw;
+      height: 100vh;
+      padding: clamp(16px, 4vh, 48px) clamp(10px, 4vw, 56px);
+      perspective: 1800px;
+    }
+
+    .book-wrap {
+      position: relative;
+      filter: drop-shadow(0 40px 34px rgba(45, 35, 24, .23));
+      transform: rotateX(3deg) rotateZ(-.6deg);
+      transition: transform 260ms ease, filter 260ms ease;
+    }
+
+    .book-wrap.dragging {
+      transform: rotateX(2deg) rotateZ(-.2deg) scale(1.004);
+      filter: drop-shadow(0 46px 42px rgba(45, 35, 24, .28));
+    }
+
+    .flipbook {
+      position: relative;
+      width: calc(var(--page-w) * 2);
+      height: var(--page-h);
+      transform-style: preserve-3d;
+      perspective: 1800px;
+    }
+
+    .leaf {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: var(--page-w);
+      height: var(--page-h);
+      transform-style: preserve-3d;
+      transform-origin: left center;
+      transform: translate3d(0, 0, 0) rotateY(0deg);
+      transition: transform 620ms cubic-bezier(.2, .72, .2, 1);
+      will-change: transform;
+    }
+
+    .leaf.turned {
+      transform: translate3d(0, 0, 0) rotateY(-180deg);
+    }
+
+    .leaf.dragging {
+      transition: none;
+    }
+
+    .page {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      width: 100%;
+      height: 100%;
+      background: #f7f4ed;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow:
+        inset 0 0 0 1px rgba(48, 42, 34, .055),
+        inset 0 0 30px rgba(68, 56, 40, .05);
+    }
+
+    .page.front {
+      transform: rotateY(0deg) translateZ(.35px);
+    }
+
+    .page.back {
+      transform: rotateY(180deg) translateZ(.35px);
+    }
+
+    .page img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      -webkit-user-drag: none;
+    }
+
+    .page::before {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      content: "";
+      pointer-events: none;
+      opacity: .34;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,.28), transparent 24%, transparent 76%, rgba(66, 48, 31, .10)),
+        repeating-linear-gradient(11deg, rgba(88,70,48,.032) 0 1px, transparent 1px 4px);
+      mix-blend-mode: multiply;
+    }
+
+    .page.front::after {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 3;
+      width: 30px;
+      content: "";
+      pointer-events: none;
+      background: linear-gradient(90deg, rgba(28,24,21,.15), transparent);
+    }
+
+    .page.back::after {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      width: 34px;
+      content: "";
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(38,31,25,.17));
+    }
+
+    .book-spine {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      z-index: 200;
+      width: 18px;
+      transform: translateX(-9px) translateZ(36px);
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, transparent, rgba(45, 36, 27, .13) 45%, rgba(255,255,255,.45) 50%, rgba(45,36,27,.11) 56%, transparent),
+        repeating-linear-gradient(180deg, transparent 0 22px, rgba(106,96,82,.20) 22px 24px, transparent 24px 46px);
+      opacity: .72;
+      filter: blur(.08px);
+    }
+
+    .edge-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      z-index: 900;
+      width: min(9vw, 92px);
+      cursor: grab;
+      touch-action: none;
+      transform: translateZ(260px);
+    }
+
+    .edge-zone:active {
+      cursor: grabbing;
+    }
+
+    .edge-zone.left {
+      left: 0;
+    }
+
+    .edge-zone.right {
+      right: 0;
+    }
+
+    .photo-hotspot {
+      position: absolute;
+      z-index: 20;
+      pointer-events: auto;
+    }
+
+    .note {
+      position: fixed;
+      z-index: 500;
+      width: min(330px, calc(100vw - 32px));
+      padding: 18px 18px 18px 21px;
+      opacity: 0;
+      pointer-events: none;
+      color: rgba(36,31,25,.94);
+      background: linear-gradient(135deg, rgba(255,252,242,.92), rgba(246,240,226,.80));
+      border: 1px solid rgba(95,80,61,.14);
+      border-radius: 4px;
+      box-shadow: 0 18px 40px rgba(51,41,29,.18), inset 0 0 24px rgba(255,255,255,.46);
+      backdrop-filter: blur(10px);
+      transform: translate3d(-50%, -6px, 0);
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .note.visible {
+      opacity: 1;
+      transform: translate3d(-50%, -18px, 0);
+    }
+
+    .note::before {
+      position: absolute;
+      top: 13px;
+      bottom: 13px;
+      left: 10px;
+      width: 1px;
+      content: "";
+      background: rgba(73,58,42,.22);
+    }
+
+    .note .kicker {
+      margin: 0 0 10px;
+      color: rgba(88,76,62,.72);
+      font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .note .text {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.85;
+      letter-spacing: 0;
+    }
+
+    .counter {
+      position: fixed;
+      right: clamp(16px, 3vw, 34px);
+      bottom: clamp(14px, 3vh, 30px);
+      z-index: 80;
+      color: rgba(79,68,54,.68);
+      font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+      font-size: 12px;
+      letter-spacing: .08em;
+    }
+
+    @media (max-width: 760px) {
+      :root {
+        --page-w: min(46vw, 260px, calc((100vh - 108px) / var(--page-ratio)));
+      }
+
+      .stage {
+        padding: 16px 8px 44px;
+      }
+
+      .note {
+        top: auto !important;
+        right: 12px !important;
+        bottom: 18px !important;
+        left: 12px !important;
+        width: auto;
+        transform: translate3d(0, 8px, 0);
+      }
+
+      .note.visible {
+        transform: translate3d(0, 0, 0);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" aria-label="Otaru Flashback zine">
+    <section class="book-wrap" id="bookWrap">
+      <div class="flipbook" id="flipbook" aria-label="可翻动的小樽旅行摄影 zine">
+        <div class="book-spine" aria-hidden="true"></div>
+        <div class="edge-zone left" id="prevEdge" aria-hidden="true"></div>
+        <div class="edge-zone right" id="nextEdge" aria-hidden="true"></div>
+      </div>
+    </section>
+    <aside class="note" id="note" aria-live="polite">
+      <p class="kicker" id="noteKicker">PAGE 01</p>
+      <p class="text" id="noteText"></p>
+    </aside>
+    <div class="counter" id="counter">01 / 22</div>
+  </main>
+
+  <script>
+    const pages = Array.from({ length: 22 }, (_, index) => {
+      const num = String(index + 1).padStart(2, "0");
+      return {
+        number: index + 1,
+        src: `assets/小樽旅行_p${num}.jpg`,
+        alt: `小樽旅行 第 ${index + 1} 页`
+      };
+    });
+
+    const noteTextByPage = {
+      1: "2026年1月，我一个人拖着行李箱，直到凌晨才降落在新千岁机场。冷亮的小樽，我听见自己踩在雪地上的声音；现在变成了一种回声。",
+      2: "顶着暴雪走在街道上，遇到一台正红色的自动贩卖机，我觉得特别可爱。天地一般白，而它固执地扮演着醒目的坐标点。",
+      3: "在jr站遇到了一个从宁波来的中国女孩，我们一路聊天，直到我下车我们也没有加微信。我们大概有更浪漫的联系方式：有缘再见…！",
+      4: [
+        "堺町商店街因为一条宽宽的雪路，总让我感觉和其他的商业街不同。正午阳光照下，有一种缓慢浮起的生活感。",
+        "这是我在小樽走过无数次的青旅门前的坡道，这里的雪要比其他地方更厚、更松、更难走。没有任何雪地行走习惯的我在这里寸步难行，甚至没出息地流了一会儿眼泪。和我的人生一样总是不那么容易handle。"
+      ],
+      5: "日本人似乎很喜欢这种复古的时钟装置，而并非摩登的电子显示屏。我怀疑它从多少年前就在这里，目睹多少列车进站又驶出。",
+      6: "慢慢走远了热闹的市中心，发现居民区有一种安静的美丽。整齐的雪堆、淡色的房子、明蓝的天空，这是一座很柔软的城市。",
+      7: [
+        "慢慢走远了热闹的市中心，发现居民区有一种安静的美丽。整齐的雪堆、淡色的房子、明蓝的天空，这是一座很柔软的城市。",
+        "我喜欢看熙熙攘攘的街道，偶尔会觉得有些孤单，但更多的时候感觉自己像一个观察人类的外星人。"
+      ],
+      8: "刚刚逛完有百年历史的百货商店，我走在小樽运河边，我没想到竟然看不到运河。路边的雪墙已经有我人那么高，我忍住好大的冲动没有躺上去。",
+      9: "刚刚逛完有百年历史的百货商店，我走在小樽运河边，没想到竟然看不到运河。路边的雪墙已经有我人那么高，我忍住好大的冲动没有躺上去。",
+      10: "混着泥土的雪地轨道，本身就带着一张胶片泛黄的气质。",
+      11: [
+        "我很喜欢在日本坐电车，车上非常安静，各人活在各人的罩子里，我认为这是一种珍贵的克制。车门打开十几秒，配合我捕捉到外面像90年代文艺电影一样的景色。",
+        "混着泥土的雪地轨道，本身就带着一张胶片泛黄的气质。"
+      ],
+      12: "去札幌的途中，想要驻足看一看钱函。一下车就被美得说不出话……后来发现我拍了很多张轨道，仿佛是同一条轨道仿佛被我看见……其实时间是一个回环。",
+      13: "去札幌的途中，想要驻足看一看钱函。一下车就被美得说不出话……后来发现我拍了很多张轨道，仿佛是同一条轨道仿佛被我看见……其实时间是一个回环。",
+      14: "像日剧一样很美好的两个人。",
+      15: [
+        "像日剧一样很美好的两个人。",
+        "在一个冬天，坐在咖啡馆里享用热巧克力和黄油吐司冰淇淋，真是幸福得想要永远留在那一个小时。"
+      ],
+      16: "总感觉列车站是一种很广义的意象，大家在这里等待离开、等待到来，又总是害怕来不及。我们一直都在这些情绪里，直到事情发生。",
+      17: [
+        "终于来到了传说中的钱函海岸，比我想象中要阴郁很多。看似很忧闷的blue hour，我却在这里散着步想通了很多问题。",
+        "临近黑夜的时候走在经年已久的住宅之间，有一种在这里生活了很长时间的错觉。然而岁月依旧。"
+      ],
+      18: "这个就是我…一个很平凡的女子。",
+      19: [
+        "这个就是我…一个很平凡的女子。",
+        "这些日子里最大的噪声来源就是乌鸦。可想想人家也没做错什么，也许已经这样叫了几千年了。"
+      ],
+      20: "这是本次旅行中我拍的最明媚的一张胶片。谢谢小樽、谢谢北海道，永远清晰、永远宁静、永远在那里。",
+      21: "这是本次旅行中我拍的最明媚的一张胶片。谢谢小樽、谢谢北海道，永远清晰、永远宁静、永远在那里。",
+      22: ""
+    };
+    window.noteTextByPage = noteTextByPage;
+
+    const photoRegions = {
+      1: [{ x: 0, y: 38.56, w: 100, h: 57.19 }],
+      2: [{ x: 9.49, y: 7.17, w: 81.02, h: 85.67 }],
+      3: [{ x: 7.66, y: 7.17, w: 85.14, h: 85.67 }],
+      4: [{ x: 13.62, y: 17.52, w: 53.03, h: 25.8 }, { x: 13.62, y: 46.65, w: 72.76, h: 34.21 }],
+      5: [{ x: 13.16, y: 7.81, w: 73.68, h: 84.05 }],
+      6: [{ x: 5.36, y: 4.9, w: 94.64, h: 56.22 }],
+      7: [{ x: 0, y: 5.23, w: 36.38, h: 55.89 }, { x: 24.17, y: 66.71, w: 51.66, h: 26.77 }],
+      8: [{ x: 7.2, y: 5.55, w: 92.8, h: 88.9 }],
+      9: [{ x: 0, y: 5.55, w: 92.8, h: 88.9 }],
+      10: [{ x: 36.1, y: 53.77, w: 63.9, h: 42.62 }],
+      11: [{ x: 9.03, y: 6.2, w: 81.93, h: 38.42 }, { x: 0, y: 53.77, w: 24.45, h: 42.95 }],
+      12: [{ x: 0, y: 0, w: 100, h: 100 }],
+      13: [{ x: 0, y: 0, w: 100, h: 100 }],
+      14: [{ x: 9.49, y: 7.49, w: 90.51, h: 53.3 }],
+      15: [{ x: 0, y: 7.81, w: 24.45, h: 52.98 }, { x: 28.3, y: 71.24, w: 43.4, h: 21.59 }],
+      16: [{ x: 12.7, y: 32.73, w: 74.59, h: 34.86 }],
+      17: [{ x: 0, y: 0, w: 100, h: 43.64 }, { x: 4.9, y: 49.89, w: 90.19, h: 44.57 }],
+      18: [{ x: 0, y: 0, w: 100, h: 100 }],
+      19: [{ x: 0, y: 0, w: 15.74, h: 100 }, { x: 28.76, y: 39.21, w: 57.16, h: 30.33 }],
+      20: [{ x: 9.95, y: 6.2, w: 90.05, h: 87.61 }],
+      21: [{ x: 0, y: 6.2, w: 89.59, h: 87.61 }],
+      22: []
+    };
+
+    const flipbook = document.getElementById("flipbook");
+    const bookWrap = document.getElementById("bookWrap");
+    const prevEdge = document.getElementById("prevEdge");
+    const nextEdge = document.getElementById("nextEdge");
+    const note = document.getElementById("note");
+    const noteKicker = document.getElementById("noteKicker");
+    const noteText = document.getElementById("noteText");
+    const counter = document.getElementById("counter");
+
+    let position = 0;
+    let drag = null;
+    const leaves = [];
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function makePage(page, side) {
+      const el = document.createElement("article");
+      el.className = `page ${side}`;
+      el.dataset.page = page.number;
+
+      const img = document.createElement("img");
+      img.src = page.src;
+      img.alt = page.alt;
+      el.append(img);
+
+      (photoRegions[page.number] || []).forEach((region, index) => {
+        const spot = document.createElement("div");
+        spot.className = "photo-hotspot";
+        spot.dataset.page = page.number;
+        spot.dataset.photo = index + 1;
+        spot.style.left = `${region.x}%`;
+        spot.style.top = `${region.y}%`;
+        spot.style.width = `${region.w}%`;
+        spot.style.height = `${region.h}%`;
+        spot.addEventListener("pointerenter", showNote);
+        spot.addEventListener("pointermove", showNote);
+        spot.addEventListener("pointerleave", hideNote);
+        el.append(spot);
+      });
+
+      return el;
+    }
+
+    function buildBook() {
+      for (let i = 0; i < pages.length; i += 2) {
+        const leaf = document.createElement("div");
+        leaf.className = "leaf";
+        leaf.dataset.leaf = String(i / 2);
+        leaf.append(makePage(pages[i], "front"));
+        leaf.append(makePage(pages[i + 1], "back"));
+        flipbook.insertBefore(leaf, flipbook.querySelector(".book-spine"));
+        leaves.push(leaf);
+      }
+    }
+
+    function setLeafTransform(leaf, angle, z) {
+      leaf.style.transform = `translate3d(0, 0, ${z}px) rotateY(${angle}deg)`;
+    }
+
+    function render(withTransition = true) {
+      leaves.forEach((leaf, index) => {
+        leaf.classList.toggle("dragging", !withTransition && drag?.leaf === leaf);
+        leaf.classList.toggle("turned", index < position);
+        leaf.style.zIndex = index < position
+          ? String(index + 1)
+          : String(leaves.length - index + 20);
+
+        if (drag?.leaf === leaf) return;
+        const angle = index < position ? -180 : 0;
+        const z = index < position ? index + 1 : leaves.length - index;
+        setLeafTransform(leaf, angle, z);
+      });
+
+      prevEdge.style.display = position === 0 ? "none" : "block";
+      nextEdge.style.display = position === leaves.length ? "none" : "block";
+
+      if (position === 0) {
+        counter.textContent = "01 / 22";
+      } else if (position === leaves.length) {
+        counter.textContent = "22 / 22";
+      } else {
+        const left = position * 2;
+        const right = left + 1;
+        counter.textContent = `${String(left).padStart(2, "0")}-${String(right).padStart(2, "0")} / 22`;
+      }
+    }
+
+    function startDrag(direction, event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      if (direction === "forward" && position >= leaves.length) return;
+      if (direction === "backward" && position <= 0) return;
+
+      const leafIndex = direction === "forward" ? position : position - 1;
+      const leaf = leaves[leafIndex];
+      const rect = flipbook.getBoundingClientRect();
+      leaf.classList.add("dragging");
+      leaf.style.zIndex = "220";
+      bookWrap.classList.add("dragging");
+      hideNote();
+
+      drag = {
+        direction,
+        leaf,
+        leafIndex,
+        startX: event.clientX,
+        rect,
+        progress: 0
+      };
+      updateDrag(event.clientX);
+    }
+
+    function updateDrag(clientX) {
+      if (!drag) return;
+      const travel = drag.direction === "forward"
+        ? drag.startX - clientX
+        : clientX - drag.startX;
+      const progress = clamp(travel / (drag.rect.width * .46), 0, 1);
+      drag.progress = progress;
+
+      const eased = 1 - Math.pow(1 - progress, 1.55);
+      const angle = drag.direction === "forward"
+        ? -178 * eased
+        : -180 + 178 * eased;
+      const lift = Math.sin(progress * Math.PI) * 18;
+      setLeafTransform(drag.leaf, angle, 42 + lift);
+    }
+
+    function finishDrag() {
+      if (!drag) return;
+      const shouldTurn = drag.progress > .28;
+      const finalPosition = shouldTurn
+        ? drag.direction === "forward" ? drag.leafIndex + 1 : drag.leafIndex
+        : position;
+
+      drag.leaf.classList.remove("dragging");
+      position = finalPosition;
+      const finishingLeaf = drag.leaf;
+      drag = null;
+      bookWrap.classList.remove("dragging");
+      render(true);
+
+      window.setTimeout(() => {
+        finishingLeaf.classList.remove("dragging");
+        render(true);
+      }, 660);
+    }
+
+    function showNote(event) {
+      if (drag) return;
+      const pageNumber = Number(event.currentTarget.dataset.page);
+      const photoNumber = Number(event.currentTarget.dataset.photo);
+      const noteContent = noteTextByPage[pageNumber];
+      noteKicker.textContent = (photoRegions[pageNumber] || []).length > 1
+        ? `PAGE ${String(pageNumber).padStart(2, "0")} / PHOTO ${photoNumber}`
+        : `PAGE ${String(pageNumber).padStart(2, "0")}`;
+      noteText.textContent = Array.isArray(noteContent)
+        ? noteContent[photoNumber - 1] || ""
+        : noteContent || "";
+      const x = clamp(event.clientX, 180, window.innerWidth - 180);
+      const y = clamp(event.clientY - 18, 120, window.innerHeight - 80);
+      note.style.left = `${x}px`;
+      note.style.top = `${y}px`;
+      note.classList.add("visible");
+    }
+
+    function hideNote() {
+      note.classList.remove("visible");
+    }
+
+    function bindEdge(edge, direction) {
+      edge.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        edge.setPointerCapture(event.pointerId);
+        startDrag(direction, event);
+      });
+      edge.addEventListener("pointermove", (event) => updateDrag(event.clientX));
+      edge.addEventListener("pointerup", finishDrag);
+      edge.addEventListener("pointercancel", finishDrag);
+      edge.addEventListener("mousedown", (event) => {
+        if (drag) return;
+        event.preventDefault();
+        startDrag(direction, event);
+      });
+    }
+
+    window.addEventListener("mousemove", (event) => updateDrag(event.clientX));
+    window.addEventListener("mouseup", finishDrag);
+    window.addEventListener("keydown", (event) => {
+      if (drag) return;
+      if (event.key === "ArrowRight" && position < leaves.length) {
+        position += 1;
+        render(true);
+      }
+      if (event.key === "ArrowLeft" && position > 0) {
+        position -= 1;
+        render(true);
+      }
+    });
+
+    buildBook();
+    bindEdge(nextEdge, "forward");
+    bindEdge(prevEdge, "backward");
+    render(false);
+  </script>
+</body>
+</html>
